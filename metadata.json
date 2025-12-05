@@ -1,0 +1,5 @@
+{
+  "name": "AI Bengali Voice Studio",
+  "description": "A modern Text-to-Voice app that converts Bengali text into natural-sounding speech, with options for different voices, emotional contexts, and pitch control.",
+  "requestFramePermissions": []
+}
