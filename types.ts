@@ -1,5 +1,11 @@
-
 import type React from 'react';
+
+declare global {
+  interface AIStudio {
+    hasSelectedApiKey: () => Promise<boolean>;
+    openSelectKey: () => Promise<void>;
+  }
+}
 
 export type Voice = 'female-standard' | 'male-standard' | 'female-warm' | 'male-deep' | 'deep' | 'low-pitched' | 'grave' | 'solemn' | 'authoritative' | 'powerful' | 'calm-grave' | 'firm' | 'soft' | 'sharp' | 'gentle' | 'sweet' | 'high-pitched' | 'raspy' | 'nasal' | 'clear' | 'strong' | 'tender' | 'calm-voice' | 'emotional' | 'robotic' | 'dramatic-voice' | 'energetic' | 'creepy' | 'child-like' | 'child-boy-indian';
 

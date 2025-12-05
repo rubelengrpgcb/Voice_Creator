@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { Voice, BengaliContext, VoiceOption, Pitch, Speed, Option } from './types';
 import { PREVIEW_TEXT, BENGALI_CONTEXTS, VOICE_OPTIONS, PITCH_OPTIONS, SPEED_OPTIONS } from './constants';
@@ -7,6 +7,7 @@ import { bufferToWav, decode, decodeAudioData } from './utils/audioUtils';
 import { DownloadIcon, LoaderIcon, PlayIcon } from './components/IconComponents';
 
 const App: React.FC = () => {
+    const [hasKey, setHasKey] = useState<boolean>(false);
     const [text, setText] = useState<string>('হ্যালো, ভয়েস সিন্থেসিসের ভবিষ্যতে স্বাগতম। এখানে যেকোনো কিছু লিখুন।');
     const [voice, setVoice] = useState<Voice>('female-standard');
     const [bengaliContext, setBengaliContext] = useState<BengaliContext>('casual');
@@ -18,12 +19,29 @@ const App: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [audioUrl, setAudioUrl] = useState<string | null>(null);
     const audioRef = useRef<HTMLAudioElement>(null);
+
+    useEffect(() => {
+        const checkKey = async () => {
+            if (window.aistudio) {
+                const has = await window.aistudio.hasSelectedApiKey();
+                setHasKey(has);
+            } else {
+                 // Fallback if running outside of the expected environment (e.g. standard local dev without overlay)
+                 // In this case, we assume the user has set the .env file if the overlay object isn't present.
+                 setHasKey(true);
+            }
+        };
+        checkKey();
+    }, []);
+
+    const handleSelectKey = async () => {
+        if (window.aistudio) {
+            await window.aistudio.openSelectKey();
+            setHasKey(true);
+        }
+    };
     
     const generateSpeech = useCallback(async (inputText: string, voiceToUse: Voice, isPreview: boolean = false) => {
-        if (!process.env.API_KEY) {
-            setError('API key is missing. Please set it up in your environment.');
-            return;
-        }
         if (!inputText) {
             setError('Please enter some text to generate speech.');
             return;
@@ -34,6 +52,7 @@ const App: React.FC = () => {
         else setIsGeneratingPreview(voiceToUse);
 
         try {
+            // The API key is injected automatically into process.env.API_KEY by the environment wrapper
             const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
             
             const selectedVoice = VOICE_OPTIONS.find(v => v.value === voiceToUse);
@@ -93,7 +112,12 @@ const App: React.FC = () => {
             }
         } catch (e: any) {
             console.error(e);
-            setError(e.message || 'An unexpected error occurred.');
+            if (e.message && e.message.includes('Requested entity was not found')) {
+                setHasKey(false);
+                setError('API Key invalid or expired. Please select a key again.');
+            } else {
+                setError(e.message || 'An unexpected error occurred.');
+            }
             setAudioUrl(null);
         } finally {
             if(!isPreview) setIsLoading(false);
@@ -109,6 +133,30 @@ const App: React.FC = () => {
         generateSpeech(PREVIEW_TEXT.bengali, voiceType, true);
     };
 
+    if (!hasKey) {
+        return (
+            <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-4 selection:bg-teal-400/30">
+                <div className="max-w-md w-full bg-slate-800/50 rounded-2xl p-8 text-center border border-slate-700 shadow-2xl">
+                    <h1 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-400 text-transparent bg-clip-text mb-4">
+                        Welcome
+                    </h1>
+                    <p className="text-slate-300 mb-8 leading-relaxed">
+                        To use the AI Bengali Voice Studio, please connect your Google Cloud project with the Gemini API enabled.
+                    </p>
+                    <button
+                        onClick={handleSelectKey}
+                        className="w-full bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-400 hover:to-purple-500 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 shadow-lg shadow-teal-500/20"
+                    >
+                        Get Started
+                    </button>
+                    <p className="mt-6 text-xs text-slate-500">
+                         By continuing, you use your own API key. See <a href="https://ai.google.dev/gemini-api/docs/billing" target="_blank" rel="noopener noreferrer" className="text-teal-400 hover:underline">billing documentation</a>.
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-4 selection:bg-teal-400/30">
             <div className="w-full max-w-6xl mx-auto">
@@ -121,12 +169,12 @@ const App: React.FC = () => {
 
                 <main className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     {/* Left Panel: Text Input */}
-                    <div className="bg-slate-800/50 rounded-2xl p-6 flex flex-col h-[60vh] lg:h-auto">
+                    <div className="bg-slate-800/50 rounded-2xl p-6 flex flex-col h-[60vh] lg:h-auto border border-slate-700/50">
                         <textarea
                             value={text}
                             onChange={(e) => setText(e.target.value)}
                             placeholder="Type or paste your text here..."
-                            className="w-full flex-grow bg-transparent border-2 border-slate-700 rounded-lg p-4 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition-all duration-300 resize-none"
+                            className="w-full flex-grow bg-transparent border-2 border-slate-700 rounded-lg p-4 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition-all duration-300 resize-none text-lg leading-relaxed"
                         />
                     </div>
 
@@ -197,10 +245,10 @@ const App: React.FC = () => {
                                 {isLoading ? <><LoaderIcon /> Generating...</> : 'Generate Audio'}
                             </button>
 
-                            {error && <p className="text-red-400 text-center mt-4">{error}</p>}
+                            {error && <p className="text-red-400 text-center mt-4 bg-red-400/10 py-2 rounded-lg border border-red-400/20">{error}</p>}
                         
                             {audioUrl && (
-                                <div className="mt-6 bg-slate-800/50 rounded-2xl p-4 flex items-center justify-between gap-4">
+                                <div className="mt-6 bg-slate-800/50 rounded-2xl p-4 flex items-center justify-between gap-4 border border-teal-500/30 shadow-lg shadow-teal-500/5">
                                     <audio ref={audioRef} src={audioUrl} controls className="w-full custom-audio" />
                                     <a
                                         href={audioUrl}
@@ -221,7 +269,7 @@ const App: React.FC = () => {
 };
 
 const SettingsCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-    <div className="bg-slate-800/50 rounded-2xl p-6">
+    <div className="bg-slate-800/50 rounded-2xl p-6 border border-slate-700/50">
         <h3 className="text-lg font-semibold text-slate-300 mb-4">{title}</h3>
         {children}
     </div>
